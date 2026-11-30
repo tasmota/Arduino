@@ -107,11 +107,13 @@ public:
   void onFileUpload(THandlerFunction fn); //handle file uploads
   void enableCORS(bool enable);
   // Keep the connection open after this response for the next request (HTTP/1.1).
-  // Opt-in per response, before the headers are sent. It is reset for every request and
-  // ignored for HTTP/1.0 or when the client sent "Connection: close". The response must be
-  // fully framed (Content-Length or chunked) and the handler must not stop the client.
-  void keepAlive(bool keepAlive) { _keepAlive = keepAlive && _keepAliveAllowed; }
-  bool keepAlive() const { return _keepAlive; }
+  // Opt-in per response, before the headers are sent. It is reset for every request.
+  // keepAlive() reports the effective state: false for HTTP/1.0, when the client
+  // sent "Connection: close", when the headers were sent with "Connection: close", or after
+  // a failed write. The response must be fully framed (Content-Length or chunked) and the
+  // handler must not stop the client.
+  void keepAlive(bool keepAlive) { _keepAlive = keepAlive; }
+  bool keepAlive() const { return _keepAlive && _keepAliveAllowed; }
 
   const String& uri() const { return _currentUri; }
   HTTPMethod method() const { return _currentMethod; }
@@ -262,8 +264,8 @@ protected:
   String           _hostHeader;
   bool             _chunked;
   bool             _corsEnabled;
-  bool             _keepAlive = false;         // current response keeps the connection open
-  bool             _keepAliveAllowed = false;  // current request allows a persistent connection
+  bool             _keepAlive = false;         // handler asked to keep the connection open
+  bool             _keepAliveAllowed = false;  // request and response still allow it, see keepAlive()
 
   String           _snonce;  // Store noance and opaque for future comparison
   String           _sopaque;
