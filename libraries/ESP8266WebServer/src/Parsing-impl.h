@@ -97,6 +97,8 @@ bool ESP8266WebServerTemplate<ServerType>::_parseRequest(ClientType& client) {
   }
   _currentUri = url;
   _chunked = false;
+  _keepAlive = false;                         // opt-in per response, see keepAlive()
+  _keepAliveAllowed = (_currentVersion > 0);  // HTTP/1.1 is persistent unless "Connection: close"
 
   HTTPMethod method = HTTP_GET;
   if (methodStr == F("HEAD")) {
@@ -177,6 +179,8 @@ bool ESP8266WebServerTemplate<ServerType>::_parseRequest(ClientType& client) {
         contentLength = headerValue.toInt();
       } else if (headerName.equalsIgnoreCase(F("Host"))){
         _hostHeader = headerValue;
+      } else if (headerName.equalsIgnoreCase(F("Connection")) && headerValue.equalsIgnoreCase(F("close"))){
+        _keepAliveAllowed = false;
       }
     }
 
@@ -240,6 +244,11 @@ bool ESP8266WebServerTemplate<ServerType>::_parseRequest(ClientType& client) {
 
       if (headerName.equalsIgnoreCase(F("Host"))){
         _hostHeader = headerValue;
+      } else if (headerName.equalsIgnoreCase(F("Connection"))){
+        headerValue.trim();
+        if (headerValue.equalsIgnoreCase(F("close"))) {
+          _keepAliveAllowed = false;
+        }
       }
     }
     _parseArguments(searchStr);

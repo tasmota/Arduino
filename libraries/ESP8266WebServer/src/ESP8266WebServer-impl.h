@@ -358,8 +358,19 @@ void ESP8266WebServerTemplate<ServerType>::handleClient() {
       }
       break;
     case HC_WAIT_CLOSE:
-      // Wait for client to close the connection
-      if (millis() - _statusChange <= HTTP_MAX_CLOSE_WAIT) {
+      if (_keepAlive) {
+        // Persistent connection: serve the next request on it, but release it
+        // as soon as another client is waiting with a request (one client at a time)
+        if (_currentClient.available()) {
+          _currentStatus = HC_WAIT_READ;
+          _statusChange = millis();
+          keepCurrentClient = true;
+        } else if (!_server.hasClientData() && (millis() - _statusChange <= HTTP_MAX_KEEPALIVE_WAIT)) {
+          keepCurrentClient = true;
+          callYield = true;
+        }
+      } else if (millis() - _statusChange <= HTTP_MAX_CLOSE_WAIT) {
+        // Wait for client to close the connection
         keepCurrentClient = true;
         callYield = true;
       }
@@ -369,6 +380,7 @@ void ESP8266WebServerTemplate<ServerType>::handleClient() {
   if (!keepCurrentClient) {
     _currentClient = ClientType();
     _currentStatus = HC_NONE;
+    _keepAlive = false;
     _currentUpload.reset();
   }
 
@@ -436,7 +448,15 @@ void ESP8266WebServerTemplate<ServerType>::_prepareHeader(String& response, int 
     if (_corsEnabled) {
       sendHeader(String(F("Access-Control-Allow-Origin")), String("*"));
     }
-    sendHeader(String(F("Connection")), String(F("close")));
+    // A persistent connection needs a delimited body, and is not kept when
+    // another client is already waiting with a request
+    if (_keepAlive && ((!_chunked && (_contentLength == CONTENT_LENGTH_UNKNOWN)) || _server.hasClientData())) {
+      _keepAlive = false;
+    }
+    sendHeader(String(F("Connection")), String(_keepAlive ? F("keep-alive") : F("close")));
+    if (_keepAlive) {
+      sendHeader(String(F("Keep-Alive")), String(F("timeout=")) + String(HTTP_MAX_KEEPALIVE_WAIT / 1000));
+    }
 
     response += _responseHeaders;
     response += "\r\n";
@@ -519,6 +539,7 @@ void ESP8266WebServerTemplate<ServerType>::_abortResponse() {
   DEBUG_OUTPUT.println("HTTPServer: error: short send, response aborted");
 #endif
   _chunked = false;
+  _keepAlive = false;
   _currentClient.stop(1);
 }
 
