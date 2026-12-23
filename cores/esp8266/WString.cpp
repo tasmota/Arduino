@@ -278,7 +278,7 @@ unsigned char String::concat(const char *cstr, unsigned int length) {
         return 1;
     if (!reserve(newlen))
         return 0;
-    memmove_P(wbuffer() + len(), cstr, length + 1);
+    memmove_P(wbuffer() + len(), cstr, length);
     setLen(newlen);
     wbuffer()[newlen] = 0;
     return 1;
