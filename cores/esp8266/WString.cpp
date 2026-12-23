@@ -108,13 +108,13 @@ String::String(unsigned long value, unsigned char base) {
 
 String::String(float value, unsigned char decimalPlaces) {
     init();
-    char buf[33];
+    char buf[1 + 39 + 1 + decimalPlaces + 1];  // sign, integer digits, point, decimals, NUL
     *this = dtostrf(value, (decimalPlaces + 2), decimalPlaces, buf);
 }
 
 String::String(double value, unsigned char decimalPlaces) {
     init();
-    char buf[33];
+    char buf[1 + 309 + 1 + decimalPlaces + 1];  // sign, integer digits, point, decimals, NUL
     *this = dtostrf(value, (decimalPlaces + 2), decimalPlaces, buf);
 }
 
@@ -328,13 +328,13 @@ unsigned char String::concat(unsigned long num) {
 }
 
 unsigned char String::concat(float num) {
-    char buf[20];
+    char buf[1 + 39 + 3 + 1];  // sign, integer digits, ".00", NUL
     char *string = dtostrf(num, 4, 2, buf);
     return concat(string, strlen(string));
 }
 
 unsigned char String::concat(double num) {
-    char buf[20];
+    char buf[1 + 309 + 3 + 1];  // sign, integer digits, ".00", NUL
     char *string = dtostrf(num, 4, 2, buf);
     return concat(string, strlen(string));
 }

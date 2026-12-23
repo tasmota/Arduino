@@ -268,6 +268,6 @@ size_t Print::printNumber(unsigned long n, uint8_t base) {
 }
 
 size_t Print::printFloat(double number, uint8_t digits) {
-    char buf[40];
+    char buf[1 + 309 + 1 + digits + 1];  // sign, integer digits, point, decimals, NUL
     return write(dtostrf(number, 0, digits, buf));
 }
