@@ -66,7 +66,8 @@ char * dtostrf(double number, signed char width, unsigned char prec, char *s) {
 
     // number = (integer + fraction) * 10^zeros
     // Add one ulp for the limited precision, 1.005 is stored as 1.00499999999999989
-    uint64_t fraction = (bits.u + 1) << 7;
+    // Not if it is more than half of the last decimal (10 bits for 3 decimals)
+    uint64_t fraction = (bits.u + (exponent + prec * 10 / 3 < 1074)) << 7;
     uint64_t integer = 0;
     int zeros = 0;
     int decimals = prec;
