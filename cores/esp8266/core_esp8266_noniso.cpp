@@ -26,8 +26,6 @@
 #include <string.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <math.h>
-#include <limits>
 #include "stdlib_noniso.h"
 
 extern "C" {
@@ -40,79 +38,82 @@ char* ultoa(unsigned long value, char* result, int base) {
     return utoa((unsigned int)value, result, base);
 }
 
+// Formats the bits of the double with integer math only. This avoids the soft
+// float library (compare, divide, multiply), which is slow and costs flash.
+// Shifts by one bit on purpose, variable 64 bit shifts need libgcc code in IRAM.
 char * dtostrf(double number, signed char width, unsigned char prec, char *s) {
-    bool negative = false;
+    static constexpr uint64_t one = 1ULL << 60;  // 1.0 as 4.60 fixed point
 
-    if (isnan(number)) {
-        strcpy(s, "nan");
+    union {
+        double d;
+        uint64_t u;
+        uint32_t w[2];
+    } bits = { number };
+    int exponent = (bits.w[1] >> 20) & 0x7ff;
+    // negative numbers, but not -0.0
+    bool negative = (bits.w[1] >> 31) && ((bits.w[1] << 1) | bits.w[0]);
+
+    bits.w[1] &= 0xfffff;
+    if (exponent == 0x7ff) {
+        strcpy(s, bits.u ? "nan" : "inf");
         return s;
     }
-    if (isinf(number)) {
-        strcpy(s, "inf");
-        return s;
+    if (exponent) {
+        bits.w[1] |= 0x100000;
+    } else {
+        exponent = 1;
     }
 
-    char* out = s;
-
-    int fillme = width; // how many cells to fill for the integer part
-    if (prec > 0) {
-        fillme -= (prec+1);
+    // number = (integer + fraction) * 10^zeros
+    // Add one ulp for the limited precision, 1.005 is stored as 1.00499999999999989
+    uint64_t fraction = (bits.u + 1) << 7;
+    uint64_t integer = 0;
+    int zeros = 0;
+    for (exponent -= 1022; exponent < 0; exponent++) {
+        fraction >>= 1;
+    }
+    for (; exponent > 0; exponent--) {
+        if (integer >> 63) {
+            integer /= 5;  // does not fit in 64 bits, x * 2 = x / 5 * 10
+            zeros++;
+        } else {
+            fraction <<= 1;
+            integer = (integer << 1) | (uint32_t)(fraction >> 60);
+            fraction &= one - 1;
+        }
     }
 
-    // Handle negative numbers
-    if (number < 0.0) {
-        negative = true;
-        fillme--;
-        number = -number;
+    // Round half up, so that 1.999 with 2 decimals prints as "2.00"
+    uint64_t rounding = one / 2;
+    for (int i = prec; i > 0; i--) {
+        rounding = rounding / 10 + 1;
     }
+    fraction += rounding;
+    integer += (uint32_t)(fraction >> 60);
 
-    // Round correctly so that print(1.999, 2) prints as "2.00"
-    // I optimized out most of the divisions
-    double rounding = 2.0;
-    for (uint8_t i = 0; i < prec; ++i)
-        rounding *= 10.0;
-    rounding = 1.0 / rounding;
-
-    number += rounding;
-
-    // Figure out how big our number really is
-    double tenpow = 1.0;
-    int digitcount = 1;
-    double nextpow;
-    while (number >= (nextpow = (10.0 * tenpow))) {
-        tenpow = nextpow;
-        digitcount++;
-    }
-
-    // minimal compensation for possible lack of precision (#7087 addition)
-    number *= 1 + std::numeric_limits<decltype(number)>::epsilon();
-
-    number /= tenpow;
-    fillme -= digitcount;
+    char digits[20];
+    int count = 0;
+    do {
+        uint64_t next = integer / 10;
+        digits[count++] = '0' + ((uint32_t)integer - (uint32_t)next * 10);
+        integer = next;
+    } while (integer);
 
     // Pad unused cells with spaces
-    while (fillme-- > 0) {
+    char* out = s;
+    for (int fill = width - count - zeros - negative - (prec ? prec + 1 : 0); fill > 0; fill--) {
         *out++ = ' ';
     }
-
-    // Handle negative sign
     if (negative) *out++ = '-';
-
-    // Print the digits, and if necessary, the decimal point
-    digitcount += prec;
-    int8_t digit = 0;
-    while (digitcount-- > 0) {
-        digit = (int8_t)number;
-        if (digit > 9) digit = 9; // insurance
-        *out++ = (char)('0' | digit);
-        if ((digitcount == prec) && (prec > 0)) {
-            *out++ = '.';
-        }
-        number -= digit;
-        number *= 10.0;
+    while (count) *out++ = digits[--count];
+    while (zeros--) *out++ = '0';
+    if (prec) {
+        *out++ = '.';
+        do {
+            fraction = (fraction & (one - 1)) * 10;
+            *out++ = '0' + (uint32_t)(fraction >> 60);
+        } while (--prec);
     }
-
-    // make sure the string is terminated
     *out = 0;
     return s;
 }
