@@ -69,8 +69,14 @@ char * dtostrf(double number, signed char width, unsigned char prec, char *s) {
     uint64_t fraction = (bits.u + 1) << 7;
     uint64_t integer = 0;
     int zeros = 0;
+    int decimals = prec;
     for (exponent -= 1022; exponent < 0; exponent++) {
         fraction >>= 1;
+        // 60 bits are good for 17 decimals, scale small numbers if more are needed
+        if ((decimals > 17) && (fraction < one / 10)) {
+            fraction *= 10;
+            decimals--;
+        }
     }
     for (; exponent > 0; exponent--) {
         if (integer >> 63) {
@@ -84,11 +90,14 @@ char * dtostrf(double number, signed char width, unsigned char prec, char *s) {
     }
 
     // Round half up, so that 1.999 with 2 decimals prints as "2.00"
-    uint64_t rounding = one / 2;
-    for (int i = prec; i > 0; i--) {
-        rounding = rounding / 10 + 1;
+    // With more than 17 decimals left the rounding is too small for 60 bits
+    if (decimals <= 17) {
+        uint64_t rounding = one / 2;
+        for (int i = decimals; i > 0; i--) {
+            rounding = rounding / 10 + 1;
+        }
+        fraction += rounding;
     }
-    fraction += rounding;
     integer += (uint32_t)(fraction >> 60);
 
     char digits[20];
@@ -109,10 +118,13 @@ char * dtostrf(double number, signed char width, unsigned char prec, char *s) {
     while (zeros--) *out++ = '0';
     if (prec) {
         *out++ = '.';
+        for (int i = prec - decimals; i > 0; i--) {
+            *out++ = '0';
+        }
         do {
             fraction = (fraction & (one - 1)) * 10;
             *out++ = '0' + (uint32_t)(fraction >> 60);
-        } while (--prec);
+        } while (--decimals);
     }
     *out = 0;
     return s;
