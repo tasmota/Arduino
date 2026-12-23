@@ -328,13 +328,13 @@ unsigned char String::concat(unsigned long num) {
 }
 
 unsigned char String::concat(float num) {
-    char buf[20];
+    char buf[1 + 39 + 3 + 1];  // sign, integer digits, ".00", NUL
     char *string = dtostrf(num, 4, 2, buf);
     return concat(string, strlen(string));
 }
 
 unsigned char String::concat(double num) {
-    char buf[20];
+    char buf[1 + 309 + 3 + 1];  // sign, integer digits, ".00", NUL
     char *string = dtostrf(num, 4, 2, buf);
     return concat(string, strlen(string));
 }
