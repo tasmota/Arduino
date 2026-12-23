@@ -108,13 +108,13 @@ String::String(unsigned long value, unsigned char base) {
 
 String::String(float value, unsigned char decimalPlaces) {
     init();
-    char buf[33];
+    char buf[1 + 39 + 1 + decimalPlaces + 1];  // sign, integer digits, point, decimals, NUL
     *this = dtostrf(value, (decimalPlaces + 2), decimalPlaces, buf);
 }
 
 String::String(double value, unsigned char decimalPlaces) {
     init();
-    char buf[33];
+    char buf[1 + 309 + 1 + decimalPlaces + 1];  // sign, integer digits, point, decimals, NUL
     *this = dtostrf(value, (decimalPlaces + 2), decimalPlaces, buf);
 }
 
